@@ -5,13 +5,17 @@ import {
   formatDayRangeShort,
   formatDayTime,
   periodAt,
+  periodTitle,
   rangeEnd,
   TZ,
+  weekdayIndex,
   windowFor,
+  type Cadence,
   type Period,
 } from '../src/lib/periods';
 import { buildSnapshot, computeSchedule, type PeriodSchedule, type Schedule } from '../src/lib/schedule';
 import { defaultRemindersFor, isValidTime, remindersOf, slotDay } from '../src/lib/reminders';
+import { overdueItems } from '../src/lib/overdue';
 import type { Absence, Completion, Member, Override, ReminderSlot, Snapshot, Task } from '../src/lib/types';
 
 /**
@@ -77,6 +81,10 @@ interface Slot {
   isStart: boolean;
 }
 
+/** Überfällige Aufgaben: Wochen-Aufgaben täglich 18:00, Monats-Aufgaben Sa + So 11:00 (irische Zeit). */
+const OVERDUE_WEEKLY_TIME = '18:00';
+const OVERDUE_MONTHLY_TIME = '11:00';
+
 /** Zeitpunkt "Tag HH:MM" in irischer Zeit. */
 function atLocal(day: string, time: string): Date {
   return fromZonedTime(`${day}T${time}:00`, TZ);
@@ -92,6 +100,13 @@ function ruleName(window: Task['window'], slot: ReminderSlot): string {
   if (window === 'weekend') return 'we';
   if (window === 'fullWeek') return 'wk';
   return slot.day === 1 ? 'mo-start' : 'mo-end';
+}
+
+/** Gibt es an diesem Kalendertag einen Termin für überfällige Aufgaben dieser Kadenz? */
+function overdueSlotOn(cadence: Cadence, day: string): boolean {
+  if (cadence === 'weekly') return true;
+  const wd = weekdayIndex(day); // 5 = Sa, 6 = So
+  return wd === 5 || wd === 6;
 }
 
 /** Erinnerungstermine einer Aufgabe in ihrer Periode, zeitlich sortiert. */
@@ -188,6 +203,37 @@ export function planReminders(input: ReminderInput): ReminderResult {
           canComplete: remindersOf(t).withButtons,
         });
       }
+    }
+  }
+
+  // Überfällige Aufgaben: erinnern, bis sie abgehakt sind. Nur außerhalb der Nachtruhe.
+  if (!quietHours) {
+    const todayDay = berlinDay(now);
+    const candidateDays = [addDays(todayDay, -1), todayDay]; // aufsteigend: der jüngste Termin ist der letzte
+    for (const item of overdueItems(schedule, taskById, completionIds, now)) {
+      const t = item.task;
+      if (!remindersOf(t).enabled) continue;
+      const due: { day: string; at: Date }[] = [];
+      for (const day of candidateDays) {
+        if (!overdueSlotOn(item.period.cadence, day)) continue;
+        const at = atLocal(day, item.period.cadence === 'weekly' ? OVERDUE_WEEKLY_TIME : OVERDUE_MONTHLY_TIME);
+        const ms = at.getTime();
+        if (ms > item.windowEnd.getTime() && ms <= now.getTime() && ms > now.getTime() - CATCH_UP_MS) due.push({ day, at });
+      }
+      const latest = due[due.length - 1];
+      if (!latest) continue;
+      push({
+        key: `od-${item.period.key}-${t.id}-${item.memberId}-${latest.day}`,
+        memberId: item.memberId,
+        title: 'WG-Putzplan',
+        body: `⚠️ Überfällig: ${t.icon} ${t.name} (${periodTitle(item.period)}) ist noch nicht erledigt`,
+        tag: `od-${item.period.key}-${t.id}`,
+        url: './#/overview',
+        periodKey: item.period.key,
+        taskId: t.id,
+        taskName: t.name,
+        canComplete: true,
+      });
     }
   }
 

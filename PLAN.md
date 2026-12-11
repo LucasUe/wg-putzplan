@@ -165,3 +165,4 @@ SETUP.md                 // Schritt-für-Schritt: Firebase, Secrets, Pages aktiv
 - Erinnerungen: **Web-Push** über die PWA (VAPID, Versand via GitHub Actions Cron).
 - Repo: `LucasUe/wg-putzplan` (öffentlich) – muss Lucas selbst anlegen; Code wird lokal in `/home/user/wg-putzplan` gebaut.
 - Daten-Layer mit zwei Backends: Firestore (produktiv) und localStorage-Demo-Modus (wenn keine Firebase-Config gesetzt ist), damit die App vorab testbar ist.
+- **Überfällige Aufgaben:** Ist das Fenster einer Aufgabe vorbei und sie nicht abgehakt, bleibt sie rot unter „Überfällig“ in der Übersicht, bis sie abgehakt ist. Gezählt wird ab dem 07.12.2026 (ältere Perioden zählen nicht). Überfällige Aufgaben beeinflussen weder Rotation, Übernahmen noch spätere Perioden. Erinnerungen: Wochen-Aufgaben täglich 18:00, Monats-Aufgaben Sa und So 11:00 (irische Zeit), jeweils bis zum Abhaken, mit Nachtruhe 22–8 Uhr.

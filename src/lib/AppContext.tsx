@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { berlinDay } from './periods';
+import { overdueItems, type OverdueItem } from './overdue';
 import { buildSnapshot, computeSchedule, type PeriodSchedule, type Schedule, type TaskAssignment } from './schedule';
 import { createStore, type Store, type Unsubscribe } from './store';
 import { getStoredMemberId, setStoredMemberId } from './session';
@@ -21,6 +22,8 @@ export interface AppValue {
   absences: Absence[];
   completions: Completion[];
   completionById: Map<string, Completion>;
+  /** Überfällige Aufgaben (Fenster vorbei, nicht erledigt), siehe lib/overdue.ts */
+  overdue: OverdueItem[];
   snapshots: Snapshot[];
   overrides: Override[];
   overrideById: Map<string, Override>;
@@ -174,6 +177,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const taskById = useMemo(() => new Map(safeTasks.map((t) => [t.id, t])), [safeTasks]);
   const completionById = useMemo(() => new Map(safeCompletions.map((c) => [c.id, c])), [safeCompletions]);
+  const completionIds = useMemo(() => new Set(safeCompletions.map((c) => c.id)), [safeCompletions]);
+  const overdue = useMemo(() => overdueItems(schedule, taskById, completionIds, now), [schedule, taskById, completionIds, now]);
   const today = berlinDay(now);
   const currentWeekly = schedule.weekly.find((p) => p.period.startDay <= today && today <= p.period.endDay);
   const currentMonthly = schedule.monthly.find((p) => p.period.startDay <= today && today <= p.period.endDay);
@@ -280,6 +285,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     absences: safeAbsences,
     completions: safeCompletions,
     completionById,
+    overdue,
     snapshots: safeSnapshots,
     overrides: safeOverrides,
     overrideById,

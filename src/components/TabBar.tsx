@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { useApp } from '../lib/AppContext';
 
 const TABS = [
   { to: '/overview', label: 'Übersicht', icon: '🏠' },
@@ -9,6 +10,9 @@ const TABS = [
 ];
 
 export function TabBar() {
+  const { overdue, currentMember } = useApp();
+  // Rote Zahl am Übersicht-Tab: überfällige Aufgaben der angemeldeten Person
+  const overdueMine = currentMember ? overdue.filter((o) => o.memberId === currentMember.id).length : 0;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto flex max-w-md justify-around">
@@ -22,8 +26,13 @@ export function TabBar() {
                 }`
               }
             >
-              <span className="text-lg leading-none" aria-hidden="true">
+              <span className="relative text-lg leading-none" aria-hidden="true">
                 {t.icon}
+                {t.to === '/overview' && overdueMine > 0 && (
+                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">
+                    {overdueMine}
+                  </span>
+                )}
               </span>
               {t.label}
             </NavLink>

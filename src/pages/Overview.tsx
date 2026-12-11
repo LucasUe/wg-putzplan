@@ -6,7 +6,9 @@ import { periodTitle, type Period } from '../lib/periods';
 import type { PeriodSchedule } from '../lib/schedule';
 
 export function Overview() {
-  const { currentWeekly, currentMonthly, taskById, onlyMine, setOnlyMine, currentMember } = useApp();
+  const { currentWeekly, currentMonthly, taskById, onlyMine, setOnlyMine, currentMember, overdue } = useApp();
+  // Überfällige Aufgaben folgen dem "Nur ich"-Filter wie die übrigen Abschnitte
+  const overdueRows = overdue.filter((o) => !onlyMine || (currentMember !== undefined && o.memberId === currentMember.id));
 
   const render = (ps: PeriodSchedule | undefined, label: string) => {
     if (!ps) return null;
@@ -43,6 +45,16 @@ export function Overview() {
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-1">
         <Toggle checked={onlyMine} onChange={setOnlyMine} label="Nur ich" />
       </div>
+      {overdueRows.length > 0 && (
+        <section>
+          <SectionTitle aside={`${overdueRows.length} offen`}>Überfällig</SectionTitle>
+          <div className="space-y-3">
+            {overdueRows.map((o) => (
+              <TaskCard key={`overdue-${o.period.key}-${o.task.id}`} period={o.period} task={o.task} assignment={o.assignment} />
+            ))}
+          </div>
+        </section>
+      )}
       {render(currentWeekly, 'Diese Woche')}
       {render(currentMonthly, 'Dieser Monat')}
       <ConfirmDialog />

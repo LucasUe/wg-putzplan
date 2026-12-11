@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { formatInTimeZone } from 'date-fns-tz';
+import { de } from 'date-fns/locale/de';
 import { HandoverDialog } from './HandoverDialog';
 import { Badge, Button, MemberDot } from './ui';
 import { completionId, taskStatus, useApp } from '../lib/AppContext';
-import { formatCountdown, formatRange, rangeEnd, windowFor, type Period } from '../lib/periods';
+import { formatCountdown, formatRange, periodTitle, rangeEnd, TZ, windowFor, type Period } from '../lib/periods';
 import { reassignBadge, type TaskAssignment } from '../lib/schedule';
 import type { Task } from '../lib/types';
 
@@ -36,11 +38,14 @@ export function TaskCard({ period, task, assignment }: Props) {
     }
   };
 
+  // Letzte Minute des Fensters, z. B. "So 13.12." (Fenster endete am Folgetag 00:00)
+  const lastDay = formatInTimeZone(new Date(end.getTime() - 60_000), TZ, 'EEEEEE dd.MM.', { locale: de });
+
   const statusBadge =
     status === 'erledigt' ? (
       <Badge tone="ok">erledigt{doneBy ? ` von ${doneBy}` : ''}</Badge>
     ) : status === 'überfällig' ? (
-      <Badge tone="danger">überfällig</Badge>
+      <Badge tone="danger">überfällig seit {lastDay}</Badge>
     ) : (
       <Badge>{formatCountdown(now, end)}</Badge>
     );
@@ -50,19 +55,33 @@ export function TaskCard({ period, task, assignment }: Props) {
   const mayToggle = canToggle(period.key, task.id);
   const mayHandOver = isOwnTask && !done && period.endDay >= today;
 
+  // Überfällig: Rahmen komplett rot (auch links); die Farbe der Person steht dann nur beim Namen
+  const overdueCard = status === 'überfällig';
+
   return (
     <article
-      className={`rounded-2xl border border-[var(--border)] border-l-4 bg-[var(--surface)] p-3 shadow-sm transition ${
-        status === 'überfällig' ? 'ring-2 ring-red-400/70' : ''
+      className={`rounded-2xl border-l-4 p-3 shadow-sm transition ${
+        overdueCard
+          ? 'border border-red-500 bg-red-50 ring-2 ring-red-400/70 dark:bg-red-950/40'
+          : 'border border-[var(--border)] bg-[var(--surface)]'
       } ${status === 'erledigt' ? 'opacity-60' : ''}`}
-      style={{ borderLeftColor: owner?.color ?? '#9CA3AF' }}
+      style={overdueCard ? undefined : { borderLeftColor: owner?.color ?? '#9CA3AF' }}
     >
       <div className="flex items-start gap-3">
         <div className="text-2xl leading-none" aria-hidden="true">
           {task.icon}
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className={`font-semibold leading-tight ${status === 'erledigt' ? 'line-through' : ''}`}>{task.name}</h3>
+          <p className={`text-xs ${overdueCard ? 'text-red-700 dark:text-red-300' : 'text-[var(--muted)]'}`}>
+            {periodTitle(period)}
+          </p>
+          <h3
+            className={`font-semibold leading-tight ${status === 'erledigt' ? 'line-through' : ''} ${
+              overdueCard ? 'text-red-700 dark:text-red-300' : ''
+            }`}
+          >
+            {task.name}
+          </h3>
           <div className="flex items-center gap-1.5 text-sm">
             {owner ? (
               <>

@@ -211,3 +211,67 @@ describe('Erinnerungen für Aufgaben alle 2 Wochen', () => {
   });
 });
 
+
+describe('Überfällige Aufgaben (Erinnerungen)', () => {
+  // KW50: Mo 07.12. – So 13.12.; Fenster der Wochen-Aufgaben endet Mo 14.12. 00:00 (Winterzeit = UTC)
+  const od = (r: ReturnType<typeof planReminders>, taskId?: string) =>
+    r.messages.filter((m) => m.key.startsWith('od-') && (taskId === undefined || m.taskId === taskId));
+  const holder = (r: ReturnType<typeof planReminders>, periodKey: string, taskId: string) => {
+    const ps = [...r.schedule.weekly, ...r.schedule.monthly].find((p) => p.period.key === periodKey)!;
+    return ps.assignments.find((a) => a.taskId === taskId)!.memberId!;
+  };
+
+  it('Wochen-Aufgabe: am Tag danach ab 18:00 mit od-Schlüssel, nicht davor', () => {
+    expect(od(planReminders(base('2026-12-14T17:00:00Z')), 'muell')).toHaveLength(0);
+    const r = planReminders(base('2026-12-14T18:05:00Z'));
+    const m = od(r, 'muell');
+    expect(m).toHaveLength(1);
+    expect(m[0].key).toBe(`od-2026-W50-muell-${holder(r, '2026-W50', 'muell')}-2026-12-14`);
+    expect(m[0].body).toBe('⚠️ Überfällig: 🗑️ Müll runterbringen (KW 50 · Mo 07.12. – So 13.12.) ist noch nicht erledigt');
+    expect(m[0].title).toBe('WG-Putzplan');
+    expect(m[0].tag).toBe('od-2026-W50-muell');
+    expect(m[0].url).toBe('./#/overview');
+    expect(m[0].periodKey).toBe('2026-W50');
+    expect(m[0].taskId).toBe('muell');
+    expect(m[0].taskName).toBe('Müll runterbringen');
+    expect(m[0].canComplete).toBe(true);
+  });
+
+  it('bereits gesendeter od-Schlüssel wird nicht erneut gesendet', () => {
+    const first = planReminders(base('2026-12-14T18:05:00Z'));
+    const keys = new Set(od(first).map((m) => m.key));
+    expect(od(first).length).toBeGreaterThan(0);
+    const again = planReminders(base('2026-12-14T18:35:00Z', { sentKeys: keys }));
+    expect(od(again)).toHaveLength(0);
+  });
+
+  it('Nachtruhe: um 23:00 keine überfälligen Erinnerungen', () => {
+    expect(od(planReminders(base('2026-12-14T23:00:00Z')))).toHaveLength(0);
+  });
+
+  it('Monats-Aufgabe: Samstag 11:05 ja, Dienstag 11:05 nein', () => {
+    // Dezember endet am 31.12.; Fenster endet 01.01. 00:00
+    const sat = od(planReminders(base('2027-01-02T11:05:00Z')));
+    const monthly = sat.filter((m) => m.periodKey === '2026-12');
+    expect(monthly).toHaveLength(3);
+    expect(monthly.every((m) => m.key.endsWith('-2027-01-02'))).toBe(true);
+    expect(monthly.find((m) => m.taskId === 'wischen')!.body).toBe(
+      '⚠️ Überfällig: 🧽 Wohnung wischen (Dezember 2026) ist noch nicht erledigt',
+    );
+    const tue = od(planReminders(base('2027-01-05T11:05:00Z')));
+    expect(tue.filter((m) => m.periodKey === '2026-12')).toHaveLength(0);
+  });
+
+  it('erledigt: keine Erinnerung mehr', () => {
+    const done = [{ id: '2026-W50_muell', periodKey: '2026-W50', taskId: 'muell', doneBy: 'paul', doneAt: '2026-12-14T12:00:00Z' }];
+    expect(od(planReminders(base('2026-12-14T18:05:00Z', { completions: done })), 'muell')).toHaveLength(0);
+    expect(od(planReminders(base('2026-12-14T18:05:00Z', { completions: done })), 'saugen')).toHaveLength(1);
+  });
+
+  it('Erinnerungen deaktiviert: keine überfälligen Erinnerungen für die Aufgabe', () => {
+    const tasks = seedTasks().map((t) => (t.id === 'muell' ? { ...t, reminders: { ...defaultReminders(t), enabled: false } } : t));
+    const r = planReminders(base('2026-12-14T18:05:00Z', { tasks }));
+    expect(od(r, 'muell')).toHaveLength(0);
+    expect(od(r, 'saugen')).toHaveLength(1);
+  });
+});
